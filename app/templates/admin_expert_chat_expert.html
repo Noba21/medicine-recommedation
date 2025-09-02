@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+    <h2>Chat with Admin</h2>
+    <div class="list-group">
+        {% if admins %}
+            {% for admin_user in admins %}
+            <a href="{{ url_for('chat.admin_expert_conversation', user_id=admin_user.id) }}" class="list-group-item list-group-item-action">
+                Chat with {{ admin_user.full_name }}
+            </a>
+            {% endfor %}
+        {% else %}
+            <p class="text-muted">No admin user found to chat with.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

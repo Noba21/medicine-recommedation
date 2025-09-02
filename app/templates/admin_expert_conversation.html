@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+    <h2>Chat with {{ other_user.full_name }}</h2>
+    <div class="chat-container" style="height: 400px; overflow-y: scroll;">
+        <div id="chat-messages">
+            {% for message in messages %}
+            <div class="mb-3">
+                {% if message.sender_id == current_user.id %}
+                <div class="d-flex justify-content-end">
+                    <div class="card bg-primary text-white" style="max-width: 70%;">
+                        <div class="card-body p-2">
+                            <p class="card-text mb-1">{{ message.body }}</p>
+                            <small class="text-white-50 text-end d-block">{{ message.created_at.strftime('%H:%M %p') }}</small>
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                <div class="d-flex justify-content-start">
+                    <div class="card bg-light" style="max-width: 70%;">
+                        <div class="card-body p-2">
+                            <p class="card-text mb-1">{{ message.body }}</p>
+                            <small class="text-muted">{{ message.created_at.strftime('%H:%M %p') }}</small>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="card-footer">
+        <form id="message-form" class="d-flex">
+            <input type="hidden" name="recipient_id" value="{{ other_user.id }}">
+            <textarea class="form-control me-2" name="message" placeholder="Type your message..." rows="1" required></textarea>
+            <button type="submit" class="btn btn-primary">Send</button>
+        </form>
+    </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    $(document).ready(function() {
+        // Scroll to the bottom of the chat container on load
+        $('.chat-container').scrollTop($('.chat-container')[0].scrollHeight);
+
+        // Initialize lastMessageId from Flask context
+        let lastMessageId = {{ last_message_id_initial }};
+
+        $('#message-form').on('submit', function(e) {
+            e.preventDefault();
+            const form = $(this);
+            const recipientId = form.find('input[name="recipient_id"]').val();
+            const messageBody = form.find('textarea[name="message"]').val();
+
+            if (!messageBody.trim()) {
+                return; // Don't send empty messages
+            }
+
+            $.ajax({
+                url: "{{ url_for('chat.admin_expert_send_message') }}",
+                method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify({
+                    recipient_id: recipientId,
+                    message: messageBody
+                }),
+                success: function(response) {
+                    if (response.success) {
+                        const newMessage = response.message_data;
+                        // Dynamically create message HTML based on sender
+                        const messageHtml = `
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-${newMessage.sender_id == {{ current_user.id }} ? 'end' : 'start'}">
+                                    <div class="card ${newMessage.sender_id == {{ current_user.id }} ? 'bg-primary text-white' : 'bg-light'}" style="max-width: 70%;">
+                                        <div class="card-body p-2">
+                                            <p class="card-text mb-1">${newMessage.body}</p>
+                                            <small class="text-${newMessage.sender_id == {{ current_user.id }} ? 'white-50 text-end d-block' : 'muted'}">${newMessage.created_at}</small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        $('#chat-messages').append(messageHtml);
+                        form.find('textarea[name="message"]').val(''); // Clear the input field
+                        $('.chat-container').scrollTop($('.chat-container')[0].scrollHeight); // Scroll to new message
+                        lastMessageId = newMessage.id; // Update lastMessageId for polling
+                    } else {
+                        alert('Error sending message: ' + response.message);
+                    }
+                },
+                error: function() {
+                    alert('An error occurred while sending the message.');
+                }
+            });
+        });
+
+        // Poll for new messages
+        function pollNewMessages() {
+            const currentOtherUserId = {{ other_user.id }}; // Get the ID of the other user in this conversation
+
+            // Construct the URL dynamically using JavaScript variables
+            const pollUrl = `/admin_expert_get_new_messages/${currentOtherUserId}/${lastMessageId}`;
+
+            $.get(pollUrl, function(data) {
+                if (data.success && data.messages.length > 0) {
+                    data.messages.forEach(msg => {
+                        // Dynamically create message HTML based on sender
+                        const messageHtml = `
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-${msg.sender_id == {{ current_user.id }} ? 'end' : 'start'}">
+                                    <div class="card ${msg.sender_id == {{ current_user.id }} ? 'bg-primary text-white' : 'bg-light'}" style="max-width: 70%;">
+                                        <div class="card-body p-2">
+                                            <p class="card-text mb-1">${msg.body}</p>
+                                            <small class="text-${msg.sender_id == {{ current_user.id }} ? 'white-50 text-end d-block' : 'muted'}">${msg.created_at}</small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        $('#chat-messages').append(messageHtml);
+                        lastMessageId = msg.id; // Update lastMessageId to the ID of the latest received message
+                    });
+                    $('.chat-container').scrollTop($('.chat-container')[0].scrollHeight); // Scroll to new message
+                }
+            });
+            setTimeout(pollNewMessages, 5000); // Poll every 5 seconds
+        }
+
+        // Start polling when the page loads
+        pollNewMessages();
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+    <h2>Chat with Experts</h2>
+    <div class="list-group">
+        {% if experts %}
+            {% for expert in experts %}
+            <a href="{{ url_for('chat.admin_expert_conversation', user_id=expert.id) }}" class="list-group-item list-group-item-action">
+                {{ expert.full_name }}
+            </a>
+            {% endfor %}
+        {% else %}
+            <p class="text-muted">No approved medical experts found.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
